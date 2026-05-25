@@ -1,0 +1,21 @@
+# Install as systemd service (adjust User and paths):
+#   sudo cp darb.service.example /etc/systemd/system/darb.service
+#   sudo nano /etc/systemd/system/darb.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now darb
+
+[Unit]
+Description=Darb Gemini + ElevenLabs (API-only)
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/pi-deploy
+Environment=PYTHONPATH=/home/pi/pi-deploy
+ExecStart=/home/pi/pi-deploy/.venv/bin/python3 -m street_detection.darb_live --gemini-only --no-show --speak --now
+Restart=on-failure
+RestartSec=8
+
+[Install]
+WantedBy=multi-user.target

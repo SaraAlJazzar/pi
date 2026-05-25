@@ -1,0 +1,12 @@
+# API-only Darb on Raspberry Pi (no PyTorch / Ultralytics / local .pt weights)
+opencv-python-headless>=4.8.0
+requests>=2.31.0
+
+# Microphone wake words (DARB_WAKE_INPUT=mic)
+SpeechRecognition>=3.10.0
+# On Pi, if pip fails: sudo apt install python3-pyaudio portaudio19-dev
+PyAudio>=0.2.14
+
+# Optional: screen capture for voice_assistant --capture screen
+# mss>=9.0.0
+# numpy>=1.24.0
