@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import argparse
+import os
+import time
 from pathlib import Path
+from typing import Any
 
 import cv2
 
@@ -10,8 +13,86 @@ DEFAULT_ROAD = DATA_ROOT / "runs" / "road_sidewalk_yolo26n" / "weights" / "best.
 DEFAULT_COCO = DATA_ROOT / "yolo26n.pt"
 
 
-def open_capture(camera_index: int, device_path: str | None) -> cv2.VideoCapture:
-    """Open webcam on Linux reliably (default backend often fails; V4L2 works)."""
+class Picamera2Capture:
+    """VideoCapture-like wrapper for Raspberry Pi CSI cameras (libcamera / imx708)."""
+
+    def __init__(self, width: int, height: int) -> None:
+        from picamera2 import Picamera2
+
+        self._picam = Picamera2()
+        cfg = self._picam.create_preview_configuration(
+            main={"size": (width, height), "format": "RGB888"}
+        )
+        self._picam.configure(cfg)
+        self._picam.start()
+        time.sleep(1.0)
+        self._open = True
+        print(f"[Camera] picamera2 {width}x{height}", flush=True)
+
+    def isOpened(self) -> bool:
+        return self._open
+
+    def read(self) -> tuple[bool, Any]:
+        if not self._open:
+            return False, None
+        try:
+            frame = self._picam.capture_array()
+            return True, cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+        except Exception:
+            return False, None
+
+    def release(self) -> None:
+        if not self._open:
+            return
+        try:
+            self._picam.stop()
+        except Exception:
+            pass
+        self._open = False
+
+
+def _picamera2_available() -> bool:
+    try:
+        import picamera2  # noqa: F401
+
+        return True
+    except Exception:
+        return False
+
+
+def _use_picamera2(device_path: str | None) -> bool:
+    env = os.environ.get("DARB_USE_PICAMERA2", "").strip().lower()
+    if env in ("1", "true", "yes", "on"):
+        return True
+    if env in ("0", "false", "no", "off"):
+        return False
+    if device_path and device_path.strip().lower() in ("picamera2", "libcamera", "csi"):
+        return True
+    return False
+
+
+def _camera_size() -> tuple[int, int]:
+    w = int(os.environ.get("DARB_CAMERA_WIDTH", "640"))
+    h = int(os.environ.get("DARB_CAMERA_HEIGHT", "480"))
+    return max(160, w), max(120, h)
+
+
+def _open_picamera2_capture() -> Picamera2Capture:
+    if not _picamera2_available():
+        raise RuntimeError(
+            "picamera2 not found. On Raspberry Pi: sudo apt install python3-picamera2\n"
+            "Then recreate venv: python3 -m venv .venv --system-site-packages\n"
+            "Or set DARB_USE_PICAMERA2=0 and use a USB webcam with V4L2."
+        )
+    w, h = _camera_size()
+    return Picamera2Capture(w, h)
+
+
+def open_capture(camera_index: int, device_path: str | None) -> Any:
+    """Open webcam (V4L2/USB) or Pi CSI camera (picamera2 when DARB_USE_PICAMERA2=1)."""
+    if _use_picamera2(device_path):
+        return _open_picamera2_capture()
+
     if device_path:
         cap = cv2.VideoCapture(device_path, cv2.CAP_V4L2)
         if cap.isOpened():
@@ -21,8 +102,7 @@ def open_capture(camera_index: int, device_path: str | None) -> cv2.VideoCapture
     if cap.isOpened():
         return cap
     cap.release()
-    cap = cv2.VideoCapture(camera_index)
-    return cap
+    return cv2.VideoCapture(camera_index)
 
 
 def parse_args() -> argparse.Namespace:
@@ -87,7 +167,8 @@ def main() -> None:
     if not cap.isOpened():
         hint = (
             "\nTips:\n"
-            "  - Try: --device-path /dev/video0\n"
+            "  - Pi CSI camera: set DARB_USE_PICAMERA2=1 in .env (OpenCV/V4L2 often times out on imx708)\n"
+            "  - USB webcam: --device-path /dev/video0\n"
             "  - Try another index: --camera 1\n"
             "  - Ensure no other app is using the camera; add user to group: sudo usermod -aG video $USER (then re-login)\n"
             "  - List devices: ls -la /dev/video*\n"

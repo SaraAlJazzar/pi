@@ -7,14 +7,14 @@ cd "$ROOT"
 echo "==> System packages (apt)"
 sudo apt update
 sudo apt install -y \
-  python3 python3-venv python3-dev python3-pip \
+  python3 python3-venv python3-dev python3-pip python3-picamera2 \
   build-essential \
   ffmpeg mpv \
   libportaudio2 portaudio19-dev libasound2-dev \
-  v4l-utils
+  v4l-utils rpicam-apps
 
-echo "==> Python venv"
-python3 -m venv .venv
+echo "==> Python venv (system-site-packages for picamera2)"
+python3 -m venv .venv --system-site-packages
 # shellcheck source=/dev/null
 source .venv/bin/activate
 pip install --upgrade pip wheel
